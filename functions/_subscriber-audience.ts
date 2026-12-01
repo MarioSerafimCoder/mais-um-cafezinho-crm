@@ -17,6 +17,11 @@ export async function countActiveSubscribers(context: Context) {
   if (page.count === null) throw new Error('INVALID_SUBSCRIBER_COUNT')
   return page.count
 }
+export async function countBillableSubscribers(context: Context) {
+  const page = await subscriberPage(context, new URLSearchParams({ page: '1' }))
+  if (page.count === null) throw new Error('INVALID_SUBSCRIBER_COUNT')
+  return page.count
+}
 export async function validateSelectedSubscribers(context: Context, ids: string[]) {
   const results = new Map<string, AudienceSubscriber>()
   const batches = Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) => ids.slice(index * 50, index * 50 + 50))

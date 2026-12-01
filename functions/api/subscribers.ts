@@ -1,4 +1,5 @@
 import { activeSubscriberQuery, isActiveSubscriberType } from '../../shared/audience'
+import { countBillableSubscribers } from '../_subscriber-audience'
 import { buttondown, errorResponse, json, safePage, pageResult, parseJson } from '../_utils'
 import type { AppEnv } from '../_utils'
 
@@ -39,6 +40,7 @@ export const onRequestPost = async ({ request, env }: Context) => {
     if (existing) {
       const existingId = typeof existing.id === 'string' ? existing.id : emailAddress
       if (existing.type === 'unactivated') {
+        if (await countBillableSubscribers({ request, env }) >= 100) return json({ error: 'Cadastro bloqueado: o plano gratuito suporta até 100 assinantes.' }, 409)
         const activated = await buttondown({ request, env }, `/subscribers/${encodeURIComponent(existingId)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -59,6 +61,7 @@ export const onRequestPost = async ({ request, env }: Context) => {
       return json({ error: message, existingType: statusLabel }, 409)
     }
 
+    if (await countBillableSubscribers({ request, env }) >= 100) return json({ error: 'Cadastro bloqueado: o plano gratuito suporta até 100 assinantes.' }, 409)
     const created = await buttondown({ request, env }, '/subscribers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

@@ -12,7 +12,7 @@ const databases: DatabaseSync[] = []
 afterEach(() => { vi.unstubAllGlobals(); databases.splice(0).forEach(db => db.close()) })
 function setup({ draftTemplate = 'classic', remoteTemplate = 'classic' }: { draftTemplate?: 'classic' | 'modern'; remoteTemplate?: string | null } = {}) {
   const db = new DatabaseSync(':memory:'); databases.push(db)
-  for (const name of ['0001_editorial_documents', '0002_editorial_tests', '0003_campaign_send_attempts', '0004_editorial_test_results', '0006_campaign_reconciliation']) db.exec(readFileSync(`migrations/${name}.sql`, 'utf8'))
+  for (const name of ['0001_editorial_documents', '0002_editorial_tests', '0003_campaign_send_attempts', '0004_editorial_test_results', '0006_campaign_reconciliation', '0007_buttondown_send_guard']) db.exec(readFileSync(`migrations/${name}.sql`, 'utf8'))
   const body = '<p>Teste</p>'
   const draft = { id: 'test-draft', subject: 'Uma newsletter nova', document: { type: 'doc' }, buttondownId: 'em_test', buttondownTemplate: draftTemplate, revision: 2, syncedRevision: 2, cloudSavedRevision: 2, syncedBodyHash: createHash('sha256').update(body).digest('hex') }
   db.prepare('INSERT INTO editorial_documents (kind, id, payload, version, updated_at) VALUES (?, ?, ?, ?, ?)').run('draft', draft.id, JSON.stringify(draft), 4, new Date().toISOString())
