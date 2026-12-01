@@ -1,5 +1,6 @@
 import { activeAudienceFilters } from '../../shared/audience'
-import { countActiveSubscribers as countActive, validateSelectedSubscribers as validateSelected } from '../_subscriber-audience'
+import { countActiveSubscribers as countActive, countBillableSubscribers, validateSelectedSubscribers as validateSelected } from '../_subscriber-audience'
+import { reserveDailyCampaignSend } from '../_buttondown-budget'
 import { selectedAudienceFilters, selectedAudienceKey, prepareSelectedAudience } from '../_campaign-audience'
 import { database, getDocument } from '../_documents'
 import { buttondown, buttondownValidationFields, errorResponse, json, matchesButtondownTemplate, parseJson, validId, type AppEnv } from '../_utils'
@@ -183,6 +184,7 @@ export async function onRequestPost(context: Context) {
       }
       const preflight = await (async () => {
         try {
+          if (await countBillableSubscribers(context) > 100) throw json({ error: 'Envio bloqueado: o plano gratuito suporta até 100 assinantes.' }, 409)
           const { draft, campaign } = await currentDraft(context, attempt.draft_id, attempt.cloud_revision)
           if (campaign.id !== attempt.campaign_id || campaign.subject !== attempt.subject || await campaignFingerprint(campaign) !== attempt.campaign_hash) throw json({ error: 'O rascunho mudou após a prévia. Prepare o envio novamente.' }, 409)
           if (attempt.audience_mode === 'all_active' && (hasFilters(campaign.filters) || ![undefined, 'public', 'private'].includes(campaign.email_type))) throw json({ error: 'A audiência da campanha mudou. Revise os filtros na Buttondown.' }, 409)
@@ -203,6 +205,10 @@ export async function onRequestPost(context: Context) {
       const claimed = await db.prepare("UPDATE campaign_send_attempts SET state = 'attempted', publication_hash = ? WHERE id = ? AND state = 'prepared' AND EXISTS (SELECT 1 FROM editorial_documents WHERE kind = 'draft' AND id = ? AND version = ?)")
         .bind(await publicationFingerprint({ ...campaign, filters: publication.filters }), attempt.id, draft.id, draft.cloudRevision).run()
       if (!claimed.meta.changes) return json({ error: 'Preparação já utilizada ou revisão alterada.' }, 409)
+      if (!await reserveDailyCampaignSend(env)) {
+        await db.prepare("UPDATE campaign_send_attempts SET state = 'prepared', publication_hash = NULL WHERE id = ? AND state = 'attempted'").bind(attempt.id).run()
+        return json({ error: 'Envio bloqueado: o limite gratuito permite uma campanha a cada 24 horas.' }, 429)
+      }
       try {
         // Apply the exact audience atomically with publication. Never send a
         // preview as a campaign or fall back to an unfiltered publication.

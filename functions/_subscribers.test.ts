@@ -43,8 +43,8 @@ it('ativa um cadastro novo sem confirmação por e-mail', async () => {
   const response = await post({ email_address: ' Mario@Example.com ' })
   expect(response.status).toBe(201)
   expect(await response.json()).toMatchObject({ id: 'sub_new', email_address: 'mario@example.com', type: 'regular' })
-  expect(network).toHaveBeenCalledTimes(2)
-  const [url, init] = network.mock.calls[1]
+  expect(network).toHaveBeenCalledTimes(3)
+  const [url, init] = network.mock.calls[2]
   expect(url).toBe('https://api.buttondown.com/v1/subscribers')
   expect(JSON.parse(String(init?.body))).toEqual({ email_address: 'mario@example.com', type: 'regular' })
   expect(new Headers(init?.headers).has('X-Buttondown-Collision-Behavior')).toBe(false)
@@ -60,8 +60,8 @@ it('ativa sem nova confirmação o cadastro pendente já existente', async () =>
   const response = await post({ email_address: 'mario@example.com' })
   expect(response.status).toBe(200)
   expect(await response.json()).toMatchObject({ id: 'sub_pending', type: 'regular', activatedExisting: true })
-  expect(network).toHaveBeenCalledTimes(2)
-  const [url, init] = network.mock.calls[1]
+  expect(network).toHaveBeenCalledTimes(3)
+  const [url, init] = network.mock.calls[2]
   expect(url).toBe('https://api.buttondown.com/v1/subscribers/sub_pending')
   expect(init?.method).toBe('PATCH')
   expect(JSON.parse(String(init?.body))).toEqual({ type: 'regular' })
@@ -91,4 +91,24 @@ it('bloqueia e-mail de confirmação inválido sem excluir', async () => {
   const response = await remove({ confirmationEmail: 'leitor' })
   expect(response.status).toBe(400)
   expect(fetch).not.toHaveBeenCalled()
+})
+
+it('bloqueia novas assinaturas quando a conta chega a 100 contatos', async () => {
+  const network = vi.fn(async (url: string | URL | Request) => new URL(String(url)).searchParams.has('email_address')
+    ? Response.json({ results: [], count: 0 })
+    : Response.json({ results: [], count: 100 }))
+  vi.stubGlobal('fetch', network)
+  const response = await post({ email_address: 'novo@example.com' })
+  expect(response.status).toBe(409)
+  expect(network).toHaveBeenCalledTimes(2)
+})
+
+it('falha fechada sem contagem total da Buttondown', async () => {
+  const network = vi.fn(async (url: string | URL | Request) => new URL(String(url)).searchParams.has('email_address')
+    ? Response.json({ results: [], count: 0 })
+    : Response.json({ results: [] }))
+  vi.stubGlobal('fetch', network)
+  const response = await post({ email_address: 'novo@example.com' })
+  expect(response.status).toBe(500)
+  expect(network).toHaveBeenCalledTimes(2)
 })
